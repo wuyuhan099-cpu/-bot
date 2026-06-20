@@ -218,9 +218,13 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     text = (msg.text or msg.caption or "").strip()
 
     # ── 确认阶段：处理确认 / 取消 / 字段修改 ──
-    if state["phase"] == PHASE_CONFIRMING:
-        await _handle_confirm(update, context, user_id, text)
-        return
+    was_confirming = state["phase"] == PHASE_CONFIRMING
+    if was_confirming:
+        handled = await _handle_confirm(update, context, user_id, text)
+        if handled:
+            return
+        # 既不是确认/取消，也不是字段修改 → 视为新灵感
+        # （_handle_confirm 已丢弃上一条未确认的卡片）继续向下走收集流程
 
     # ── 快捷查询（不进入收集流程）──
     if text.startswith("搜索"):
@@ -252,10 +256,16 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     # 仅第一条消息时提示用户
     total = len(state["messages"]) + len(state["image_paths"])
     if total == 1:
-        await msg.reply_text(
-            f"✨ 已收到！{MERGE_DELAY} 秒内继续发送的消息会合并为一条灵感。\n"
-            f"发完后等 AI 自动整理，或发 /done 立即处理。"
-        )
+        if was_confirming:
+            await msg.reply_text(
+                f"📝 已跳过上一条未确认的灵感，开始记录新内容！\n"
+                f"{MERGE_DELAY} 秒内继续发送会合并，发完等 AI 自动整理，或发 /done 立即处理。"
+            )
+        else:
+            await msg.reply_text(
+                f"✨ 已收到！{MERGE_DELAY} 秒内继续发送的消息会合并为一条灵感。\n"
+                f"发完后等 AI 自动整理，或发 /done 立即处理。"
+            )
 
 
 # ── 确认阶段逻辑 ─────────────────────────────────────────
@@ -264,11 +274,17 @@ async def _handle_confirm(
     context: ContextTypes.DEFAULT_TYPE,
     user_id: int,
     text: str,
-) -> None:
+) -> bool:
+    """处理确认阶段的回复。
+
+    返回 True  → 已作为 确认 / 取消 / 字段修改 处理完毕；
+    返回 False → 这条消息既不是确认指令也不是字段修改，应当作一条新灵感
+                 （此时已丢弃上一条未确认的卡片）。
+    """
     state = get_state(user_id)
     record = state.get("pending")
     if not record:
-        return
+        return False
 
     # ── 保存 ──
     if text == "确认":
@@ -286,17 +302,16 @@ async def _handle_confirm(
             )
         else:
             await update.message.reply_text("⚠️ 保存失败，请检查文件权限。")
-        return
+        return True
 
     # ── 放弃 ──
     if text == "取消":
         state["phase"] = None
         state["pending"] = None
         await update.message.reply_text("❌ 已取消，此条灵感未保存。")
-        return
+        return True
 
     # ── 字段修改 ──
-    modified = False
     for cn, key in FIELD_MAP.items():
         m = re.match(rf"^{re.escape(cn)}[：:]\s*(.+)$", text, re.DOTALL)
         if m:
@@ -307,19 +322,14 @@ async def _handle_confirm(
                 record[key] = STATUS_VALUES.get(val, "drafting")
             else:
                 record[key] = val
-            modified = True
-            break
+            await update.message.reply_text(format_confirmation(record), parse_mode="Markdown")
+            return True
 
-    if modified:
-        await update.message.reply_text(format_confirmation(record), parse_mode="Markdown")
-    else:
-        await update.message.reply_text(
-            "❓ 未识别修改指令，请使用如下格式：\n\n"
-            "`标题：xxx`\n`来源：xxx`\n`标签：A B C`\n"
-            "`角色：角色1 角色2`\n`类型：同人文`\n`进度：构思中`\n\n"
-            "或回复 `确认` 保存 / `取消` 放弃",
-            parse_mode="Markdown",
-        )
+    # ── 既不是确认/取消，也不是字段修改 → 当作新灵感 ──
+    # 丢弃上一条未确认的卡片，让调用方按新消息流程处理
+    state["phase"] = None
+    state["pending"] = None
+    return False
 
 
 # ── 搜索 & 今天 ──────────────────────────────────────────
