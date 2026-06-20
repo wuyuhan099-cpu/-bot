@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: fanlore-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false          # 在 Render Dashboard 手动填写
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ALLOWED_USER_ID
+        value: "0"
+      - key: MERGE_DELAY
+        value: "60"
+      - key: DATA_DIR
+        value: /var/data/inspirations
+    disk:
+      name: inspirations-data
+      mountPath: /var/data/inspirations
+      sizeGB: 1
