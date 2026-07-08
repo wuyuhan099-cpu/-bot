@@ -137,7 +137,7 @@ python sync.py
 ```
 
 这会把云端的 `inspirations.json` 下载到 `../data/inspirations.json`，  
-然后用本地服务器（`start.command`）打开网页即可看到最新数据。
+然后用本地服务器（双击 `产粮日记.app`）打开网页即可看到最新数据。
 
 ### 方式 B：直接从云端读取
 

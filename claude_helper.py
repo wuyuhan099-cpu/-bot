@@ -114,13 +114,16 @@ async def analyze_inspiration(
     })
 
     response = await client.messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1024,
+        model="claude-sonnet-5",
+        max_tokens=2048,
+        thinking={"type": "disabled"},  # 结构化提取任务，关闭思考保证低延迟和输出预算
         system=SYSTEM_PROMPT,
         messages=[{"role": "user", "content": content_blocks}],
     )
 
-    raw = response.content[0].text.strip()
+    raw = next(
+        (block.text for block in response.content if block.type == "text"), ""
+    ).strip()
 
     # 去除 Markdown 代码块包裹
     if raw.startswith("```"):

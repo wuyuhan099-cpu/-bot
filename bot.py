@@ -489,6 +489,9 @@ async def start_http_server() -> None:
     http_app.router.add_delete("/data/inspirations/{id}", _http_delete_inspiration)
     http_app.router.add_route("OPTIONS", "/data/inspirations/{id}", _http_options)
     http_app.router.add_get("/health", _http_health)
+    # 图片静态服务（网页端 <img> 直接引用云端图片）
+    IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+    http_app.router.add_static("/images/", path=str(IMAGES_DIR), show_index=False)
     _http_runner = web.AppRunner(http_app)
     await _http_runner.setup()
     site = web.TCPSite(_http_runner, "0.0.0.0", HTTP_PORT)
